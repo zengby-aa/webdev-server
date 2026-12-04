@@ -164,12 +164,13 @@ export default function UserRoutes(app: Express) {
     return Boolean(user && user.role !== "ADMIN");
   }
 
-  const allowSandboxRead = (req: Request, res: Response, next: NextFunction) =>
+  const allowSandboxAccess = (req: Request, res: Response, next: NextFunction) =>
     courseworkSandbox ? next() : requireAdmin(req, res, next);
 
   const createUser = async (req: Request, res: Response) => {
     const { username, password, firstName, lastName, section } = req.body ?? {};
-    if ([username, password, firstName, lastName, section].some(
+    const required = courseworkSandbox ? [username, password] : [username, password, firstName, lastName, section];
+    if (required.some(
       (value) => typeof value !== "string" || !value.trim(),
     )) {
       res.sendStatus(400);
@@ -183,8 +184,8 @@ export default function UserRoutes(app: Express) {
     res.json(await dao.createUser({ username, password, firstName, lastName, section, role: "STUDENT", loginId }));
   };
 
-  app.get("/api/users", allowSandboxRead, findAllUsers);
-  app.post("/api/users", requireAdmin, createUser);
+  app.get("/api/users", allowSandboxAccess, findAllUsers);
+  app.post("/api/users", allowSandboxAccess, createUser);
   app.delete("/api/users/:userId", async (req, res, next) => {
     if (courseworkSandbox && await isSandboxAccount(req.params.userId)) next();
     else await requireAdmin(req, res, next);
