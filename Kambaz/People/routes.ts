@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import EnrollmentsDao from "../Enrollments/dao";
 import UsersDao from "../Users/dao";
+import { courseworkSandbox } from "../courseworkSandbox";
 
 export default function PeopleRoutes(app: Express) {
   const enrollments = EnrollmentsDao();
@@ -25,6 +26,10 @@ export default function PeopleRoutes(app: Express) {
   }
 
   const list = async (req: Request<{ courseId: string }>, res: Response) => {
+    if (courseworkSandbox) {
+      res.json(await enrollments.findUsersForCourse(req.params.courseId));
+      return;
+    }
     const currentUser = req.session.currentUser;
     if (!currentUser || !(await users.findUserById(currentUser._id))) {
       res.sendStatus(401);

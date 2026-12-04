@@ -1,6 +1,8 @@
 import { randomInt } from "node:crypto";
 import type { Express, Request, Response, NextFunction } from "express";
 import UsersDao, { type UserUpdates } from "./dao";
+import EnrollmentsDao from "../Enrollments/dao";
+import { courseworkSandbox } from "../courseworkSandbox";
 
 type Account = Awaited<ReturnType<ReturnType<typeof UsersDao>["createUser"]>>;
 
@@ -12,6 +14,7 @@ declare module "express-session" {
 
 export default function UserRoutes(app: Express) {
   const dao = UsersDao();
+  const enrollments = EnrollmentsDao();
 
   const respondWithUser = (req: Request, res: Response, user: Account & { password?: string }) => {
     const { password: _password, ...account } = user;
@@ -76,7 +79,8 @@ export default function UserRoutes(app: Express) {
     const currentUser = req.session.currentUser;
     const signedInUser = currentUser && await dao.findUserById(currentUser._id);
     const isAdmin = signedInUser?.role === "ADMIN";
-    if (!signedInUser || (signedInUser._id !== userId && !isAdmin)) {
+    if (signedInUser?._id !== userId && !isAdmin &&
+        !(courseworkSandbox && await isSandboxAccount(userId))) {
       res.sendStatus(signedInUser ? 403 : 401);
       return;
     }
@@ -96,7 +100,7 @@ export default function UserRoutes(app: Express) {
 
     const { role } = req.body ?? {};
     if (role !== undefined) {
-      if (!isAdmin && role !== signedInUser.role) {
+      if (!isAdmin && role !== signedInUser?.role) {
         res.sendStatus(403);
         return;
       }
@@ -119,7 +123,7 @@ export default function UserRoutes(app: Express) {
       res.sendStatus(404);
       return;
     }
-    if (signedInUser._id === userId) {
+    if (signedInUser?._id === userId) {
       respondWithUser(req, res, user);
       return;
     }
@@ -152,6 +156,17 @@ export default function UserRoutes(app: Express) {
     next();
   };
 
+  async function isSandboxAccount(id: string) {
+    // Accounts created through the application have UUIDs. Preserve the seeded accounts.
+    const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+    if (!uuid.test(id)) return false;
+    const user = await dao.findUserById(id);
+    return Boolean(user && user.role !== "ADMIN");
+  }
+
+  const allowSandboxRead = (req: Request, res: Response, next: NextFunction) =>
+    courseworkSandbox ? next() : requireAdmin(req, res, next);
+
   const createUser = async (req: Request, res: Response) => {
     const { username, password, firstName, lastName, section } = req.body ?? {};
     if ([username, password, firstName, lastName, section].some(
@@ -168,10 +183,14 @@ export default function UserRoutes(app: Express) {
     res.json(await dao.createUser({ username, password, firstName, lastName, section, role: "STUDENT", loginId }));
   };
 
-  app.get("/api/users", requireAdmin, findAllUsers);
+  app.get("/api/users", allowSandboxRead, findAllUsers);
   app.post("/api/users", requireAdmin, createUser);
-  app.delete("/api/users/:userId", requireAdmin, async (req, res) => {
+  app.delete("/api/users/:userId", async (req, res, next) => {
+    if (courseworkSandbox && await isSandboxAccount(req.params.userId)) next();
+    else await requireAdmin(req, res, next);
+  }, async (req, res) => {
     const status = await dao.deleteUser(req.params.userId);
+    if (status) await enrollments.deleteUserEnrollments(req.params.userId);
     res.json(status);
   });
   app.put("/api/users/:userId", updateUser);

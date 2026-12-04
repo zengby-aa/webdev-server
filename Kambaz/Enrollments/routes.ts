@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import EnrollmentsDao from "./dao";
 import UsersDao from "../Users/dao";
 import CoursesDao from "../Courses/dao";
+import { courseworkSandbox } from "../courseworkSandbox";
 
 export default function EnrollmentRoutes(app: Express) {
   const enrollments = EnrollmentsDao();
@@ -24,21 +25,22 @@ export default function EnrollmentRoutes(app: Express) {
   const changeEnrollment = (enroll: boolean) =>
     async (req: Request<{ uid: string; cid: string }>, res: Response) => {
       const currentUser = req.session.currentUser;
-      if (!currentUser || !(await users.findUserById(currentUser._id))) {
+      const { uid, cid } = req.params;
+      const userId = uid === "current" ? currentUser?._id : uid;
+      if (!userId || (!courseworkSandbox && (!currentUser || !(await users.findUserById(currentUser._id))))) {
         res.sendStatus(401);
         return;
       }
-      const { uid, cid } = req.params;
-      if (uid !== "current" && uid !== currentUser._id) {
+      if (!courseworkSandbox && userId !== currentUser?._id) {
         res.sendStatus(403);
         return;
       }
-      if (!(await courses.findCourseById(cid))) {
+      if ((courseworkSandbox && !(await users.findUserById(userId))) || !(await courses.findCourseById(cid))) {
         res.sendStatus(404);
         return;
       }
-      if (enroll) await enrollments.enrollUserInCourse(currentUser._id, cid);
-      else await enrollments.unenrollUserFromCourse(currentUser._id, cid);
+      if (enroll) await enrollments.enrollUserInCourse(userId, cid);
+      else await enrollments.unenrollUserFromCourse(userId, cid);
       res.sendStatus(200);
     };
 

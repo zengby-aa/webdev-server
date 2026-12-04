@@ -12,10 +12,12 @@ import ModuleRoutes from "./Kambaz/Modules/routes";
 import AssignmentRoutes from "./Kambaz/Assignments/routes";
 import EnrollmentRoutes from "./Kambaz/Enrollments/routes";
 import PeopleRoutes from "./Kambaz/People/routes";
+import { verifyCourseworkDatabase } from "./Kambaz/courseworkSandbox";
 
 const CONNECTION_STRING =
   process.env.DATABASE_CONNECTION_STRING || "mongodb://127.0.0.1:27017/kambaz";
 
+verifyCourseworkDatabase(CONNECTION_STRING);
 await mongoose.connect(CONNECTION_STRING);
 
 const app = express();
