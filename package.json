@@ -12,6 +12,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.1.0",
     "express-session": "^1.19.0",
+    "mongoose": "^9.13.2",
     "tsx": "^4.20.5",
     "uuid": "^14.0.3"
   },

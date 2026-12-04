@@ -5,12 +5,12 @@ import UsersDao from "../Users/dao";
 
 export default function EnrollmentRoutes(app: Express, db: typeof database) {
   const enrollments = EnrollmentsDao(db);
-  const users = UsersDao(db);
+  const users = UsersDao();
 
   const changeEnrollment = (enroll: boolean) =>
-    (req: Request<{ uid: string; cid: string }>, res: Response) => {
+    async (req: Request<{ uid: string; cid: string }>, res: Response) => {
       const currentUser = req.session.currentUser;
-      if (!currentUser || !users.findUserById(currentUser._id)) {
+      if (!currentUser || !(await users.findUserById(currentUser._id))) {
         res.sendStatus(401);
         return;
       }

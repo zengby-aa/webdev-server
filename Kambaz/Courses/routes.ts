@@ -3,10 +3,10 @@ import EnrollmentsDao from "../Enrollments/dao";
 export default function CourseRoutes(app, db) {
   const dao = CoursesDao(db);
   const enrollmentsDao = EnrollmentsDao(db);
-  const findAllCourses = (req, res) => {
-    res.json(dao.findAllCourses());
+  const findAllCourses = async (req, res) => {
+    res.json(await dao.findAllCourses());
   };
-  const findCoursesForEnrolledUser = (req, res) => {
+  const findCoursesForEnrolledUser = async (req, res) => {
     let { userId } = req.params;
     if (userId === "current") {
       const currentUser = req.session["currentUser"];
@@ -16,9 +16,9 @@ export default function CourseRoutes(app, db) {
       }
       userId = currentUser._id;
     }
-    res.json(dao.findCoursesForEnrolledUser(userId));
+    res.json(await dao.findCoursesForEnrolledUser(userId));
   };
-  const createCourse = (req, res) => {
+  const createCourse = async (req, res) => {
     const currentUser = req.session["currentUser"];
     if (!currentUser) {
       res.sendStatus(401);
@@ -28,36 +28,36 @@ export default function CourseRoutes(app, db) {
       res.status(400).json({ message: "Course name is required" });
       return;
     }
-    const newCourse = dao.createCourse(req.body);
-    enrollmentsDao.enrollUserInCourse(currentUser._id, newCourse._id);
+    const newCourse = await dao.createCourse(req.body);
+    await enrollmentsDao.enrollUserInCourse(currentUser._id, newCourse._id);
     res.json(newCourse);
   };
 
-  const requireEnrolledUser = (req, res, next) => {
+  const requireEnrolledUser = async (req, res, next) => {
     const currentUser = req.session["currentUser"];
     if (!currentUser) {
       res.sendStatus(401);
       return;
     }
     const { courseId } = req.params;
-    if (!dao.findAllCourses().some((course) => course._id === courseId)) {
+    if (!(await dao.findAllCourses()).some((course) => course._id === courseId)) {
       res.sendStatus(404);
       return;
     }
-    if (!dao.findCoursesForEnrolledUser(currentUser._id).some((course) => course._id === courseId)) {
+    if (!(await dao.findCoursesForEnrolledUser(currentUser._id)).some((course) => course._id === courseId)) {
       res.sendStatus(403);
       return;
     }
     next();
   };
 
-  const deleteCourse = (req, res) => {
+  const deleteCourse = async (req, res) => {
     const { courseId } = req.params;
-    dao.deleteCourse(courseId);
+    await dao.deleteCourse(courseId);
     res.sendStatus(200);
   };
 
-  const updateCourse = (req, res) => {
+  const updateCourse = async (req, res) => {
     const { courseId } = req.params;
     const updates = req.body;
     if (!updates || typeof updates !== "object" || Array.isArray(updates) ||
@@ -65,7 +65,7 @@ export default function CourseRoutes(app, db) {
       res.status(400).json({ message: "Invalid course updates" });
       return;
     }
-    const course = dao.updateCourse(courseId, updates);
+    const course = await dao.updateCourse(courseId, updates);
     res.json(course);
   };
 
