@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 
@@ -11,7 +11,15 @@ const schema = new mongoose.Schema({
 const Todo = mongoose.model("Lab6Todo", schema);
 
 export default function Lab6Todos(app: Express) {
-  const path = "/api/lab6/todos";
+  app.get(["/lab6/status", "/api/lab6/status"], (_req, res) => {
+    const mongo = mongoose.connection.readyState === 1;
+    res.json({
+      mongo,
+      ...(process.env.DATABASE_CONNECTION_STRING ? {} : { note: "DATABASE_CONNECTION_STRING not set" }),
+    });
+  });
+  const path = ["/lab6/todos", "/api/lab6/todos"];
+  const byId = path.map((route) => route + "/:id");
   app.get(path, async (req, res) => {
     const completed = req.query.completed;
     if (completed !== undefined && completed !== "true" && completed !== "false") {
@@ -26,24 +34,43 @@ export default function Lab6Todos(app: Express) {
       res.sendStatus(400);
       return;
     }
-    res.status(201).json(await Todo.create({ title }));
+    const { completed, description } = req.body;
+    if ((completed !== undefined && typeof completed !== "boolean") ||
+        (description !== undefined && typeof description !== "string")) {
+      res.sendStatus(400);
+      return;
+    }
+    res.status(201).json(await Todo.create({ title, completed, description }));
   });
-  app.get(path + "/:id", async (req, res) => {
+  app.get(byId, async (req, res) => {
     const todo = await Todo.findById(req.params.id);
     if (todo) res.json(todo);
     else res.sendStatus(404);
   });
-  app.patch(path + "/:id", async (req, res) => {
-    const completed = req.body?.completed;
-    if (typeof completed !== "boolean") {
+  const updateTodo = async (req: Request<{ id: string }>, res: Response) => {
+    const { title, completed, description } = req.body ?? {};
+    if ((title === undefined && completed === undefined && description === undefined) ||
+        (title !== undefined && (typeof title !== "string" || !title.trim())) ||
+        (completed !== undefined && typeof completed !== "boolean") ||
+        (description !== undefined && typeof description !== "string")) {
       res.sendStatus(400);
       return;
     }
-    const todo = await Todo.findByIdAndUpdate(req.params.id, { completed }, { new: true });
+    const updates = {
+      ...(title !== undefined ? { title } : {}),
+      ...(completed !== undefined ? { completed } : {}),
+      ...(description !== undefined ? { description } : {}),
+    };
+    const todo = await Todo.findByIdAndUpdate(req.params.id, { $set: updates }, {
+      returnDocument: "after",
+      runValidators: true,
+    });
     if (todo) res.json(todo);
     else res.sendStatus(404);
-  });
-  app.delete(path + "/:id", async (req, res) => {
+  };
+  app.patch(byId, updateTodo);
+  app.put(byId, updateTodo);
+  app.delete(byId, async (req, res) => {
     const result = await Todo.deleteOne({ _id: req.params.id });
     res.sendStatus(result.deletedCount ? 204 : 404);
   });
