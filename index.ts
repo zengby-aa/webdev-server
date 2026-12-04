@@ -12,13 +12,17 @@ import ModuleRoutes from "./Kambaz/Modules/routes";
 import AssignmentRoutes from "./Kambaz/Assignments/routes";
 import EnrollmentRoutes from "./Kambaz/Enrollments/routes";
 import PeopleRoutes from "./Kambaz/People/routes";
-import { verifyCourseworkDatabase } from "./Kambaz/courseworkSandbox";
+import { courseworkSandbox, verifyCourseworkDatabase } from "./Kambaz/courseworkSandbox";
+import { seedCourseworkSandbox } from "./Kambaz/seedCourseworkSandbox";
 
 const CONNECTION_STRING =
   process.env.DATABASE_CONNECTION_STRING || "mongodb://127.0.0.1:27017/kambaz";
 
 verifyCourseworkDatabase(CONNECTION_STRING);
 await mongoose.connect(CONNECTION_STRING);
+if (courseworkSandbox && mongoose.connection.db) {
+  await seedCourseworkSandbox(mongoose.connection.db);
+}
 
 const app = express();
 const clientOrigin = process.env.CLIENT_URL || "http://localhost:3000";
