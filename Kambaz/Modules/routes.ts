@@ -1,31 +1,37 @@
 import type { Express, Request, Response } from "express";
 import ModulesDao from "./dao";
+import CoursesDao from "../Courses/dao";
 
-export default function ModuleRoutes(app: Express, db: Parameters<typeof ModulesDao>[0]) {
-  const dao = ModulesDao(db);
-  const findModulesForCourse = (req: Request<{ courseId: string }>, res: Response) => {
+export default function ModuleRoutes(app: Express) {
+  const dao = ModulesDao();
+  const courses = CoursesDao();
+  const findModulesForCourse = async (req: Request<{ courseId: string }>, res: Response) => {
     const { courseId } = req.params;
-    res.json(dao.findModulesForCourse(courseId));
+    res.json(await dao.findModulesForCourse(courseId));
   };
 
-  const createModuleForCourse = (req: Request<{ courseId: string }>, res: Response) => {
+  const createModuleForCourse = async (req: Request<{ courseId: string }>, res: Response) => {
     const { courseId } = req.params;
     if (typeof req.body?.name !== "string" || !req.body.name.trim()) {
       res.status(400).json({ message: "Module name is required" });
       return;
     }
 
+    if (!(await courses.findCourseById(courseId))) {
+      res.sendStatus(404);
+      return;
+    }
     const module = { description: "", lessons: [], ...req.body, course: courseId };
-    const newModule = dao.createModule(module);
+    const newModule = await dao.createModule(module);
     res.json(newModule);
   };
 
-  const deleteModule = (req: Request<{ moduleId: string }>, res: Response) => {
-    dao.deleteModule(req.params.moduleId);
-    res.sendStatus(200);
+  const deleteModule = async (req: Request<{ moduleId: string }>, res: Response) => {
+    const status = await dao.deleteModule(req.params.moduleId);
+    res.send(status);
   };
 
-  const updateModule = (req: Request<{ moduleId: string }>, res: Response) => {
+  const updateModule = async (req: Request<{ moduleId: string }>, res: Response) => {
     const { name, description } = req.body ?? {};
     if ((name !== undefined && (typeof name !== "string" || !name.trim())) ||
         (description !== undefined && typeof description !== "string") ||
@@ -33,7 +39,7 @@ export default function ModuleRoutes(app: Express, db: Parameters<typeof Modules
       res.status(400).json({ message: "Invalid module updates" });
       return;
     }
-    const saved = dao.updateModule(req.params.moduleId, {
+    const saved = await dao.updateModule(req.params.moduleId, {
       ...(name !== undefined ? { name: name.trim() } : {}),
       ...(description !== undefined ? { description } : {}),
     });

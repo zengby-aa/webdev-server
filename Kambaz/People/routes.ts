@@ -1,18 +1,15 @@
 import type { Express, Request, Response } from "express";
-import type database from "../Database";
 import EnrollmentsDao from "../Enrollments/dao";
 import UsersDao from "../Users/dao";
 
-export default function PeopleRoutes(app: Express, db: typeof database) {
-  const enrollments = EnrollmentsDao(db);
+export default function PeopleRoutes(app: Express) {
+  const enrollments = EnrollmentsDao();
   const users = UsersDao();
-  const isEnrolled = (userId: string, courseId: string) =>
-    db.enrollments.some((item) => item.user === userId && item.course === courseId);
 
   async function canManage(req: Request<{ courseId: string }>, res: Response) {
     const currentUser = req.session.currentUser;
     const user = currentUser && await users.findUserById(currentUser._id);
-    if (!user || user.role !== "FACULTY" || !isEnrolled(user._id, req.params.courseId)) {
+    if (!user || user.role !== "FACULTY" || !(await enrollments.isEnrolled(user._id, req.params.courseId))) {
       res.sendStatus(user ? 403 : 401);
       return false;
     }
@@ -21,7 +18,7 @@ export default function PeopleRoutes(app: Express, db: typeof database) {
 
   async function findStudent(req: Request<{ courseId: string; userId: string }>, res: Response) {
     const { userId, courseId } = req.params;
-    const user = isEnrolled(userId, courseId) && await users.findUserById(userId);
+    const user = (await enrollments.isEnrolled(userId, courseId)) && await users.findUserById(userId);
     if (!user) res.sendStatus(404);
     else if (user.role !== "STUDENT" && user.role !== "USER") res.sendStatus(403);
     else return user;
@@ -33,11 +30,12 @@ export default function PeopleRoutes(app: Express, db: typeof database) {
       res.sendStatus(401);
       return;
     }
-    if (!isEnrolled(currentUser._id, req.params.courseId)) {
+    const roster = await enrollments.findUsersForCourse(req.params.courseId);
+    if (!roster.some((user) => user._id === currentUser._id)) {
       res.sendStatus(403);
       return;
     }
-    res.json((await users.findAllUsers()).filter((user) => isEnrolled(user._id, req.params.courseId)));
+    res.json(roster);
   };
 
   const create = async (req: Request<{ courseId: string }>, res: Response) => {
@@ -55,7 +53,7 @@ export default function PeopleRoutes(app: Express, db: typeof database) {
       username: username.trim(), password, firstName: firstName.trim(),
       lastName: lastName.trim(), role: "STUDENT", email: "", loginId: username.trim(),
     });
-    enrollments.enrollUserInCourse(user._id, req.params.courseId);
+    await enrollments.enrollUserInCourse(user._id, req.params.courseId);
     res.json(user);
   };
 
@@ -78,7 +76,7 @@ export default function PeopleRoutes(app: Express, db: typeof database) {
     const user = await findStudent(req, res);
     if (!user) return;
     await users.deleteUser(user._id);
-    db.enrollments = db.enrollments.filter((item) => item.user !== user._id);
+    await enrollments.deleteUserEnrollments(user._id);
     res.sendStatus(200);
   };
 

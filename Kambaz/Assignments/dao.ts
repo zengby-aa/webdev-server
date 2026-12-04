@@ -1,26 +1,28 @@
 import { v4 as uuidv4 } from "uuid";
-import type database from "../Database";
+import type { InferSchemaType } from "mongoose";
+import model from "./model";
+import type schema from "./schema";
 
-type Assignment = (typeof database.assignments)[number];
-export type AssignmentDraft = Omit<Assignment, "_id" | "course">;
+export type AssignmentDraft = Required<Omit<InferSchemaType<typeof schema>, "_id" | "course">>;
 
-export default function AssignmentsDao(db: Pick<typeof database, "assignments">) {
+export default function AssignmentsDao() {
   const findAssignmentsForCourse = (courseId: string) =>
-    db.assignments.filter((assignment) => assignment.course === courseId);
+    model.find({ course: courseId }).exec();
 
   const createAssignment = (courseId: string, draft: AssignmentDraft) => {
     const assignment = { ...draft, _id: uuidv4(), course: courseId };
-    db.assignments.push(assignment);
-    return assignment;
+    return model.create(assignment);
   };
 
   const updateAssignment = (assignmentId: string, updates: Partial<AssignmentDraft>) => {
-    const assignment = db.assignments.find((item) => item._id === assignmentId);
-    if (assignment) return Object.assign(assignment, updates);
+    return model.findByIdAndUpdate(assignmentId, { $set: updates }, {
+      returnDocument: "after",
+      runValidators: true,
+    }).exec();
   };
 
   const deleteAssignment = (assignmentId: string) => {
-    db.assignments = db.assignments.filter((item) => item._id !== assignmentId);
+    return model.deleteOne({ _id: assignmentId }).exec();
   };
 
   return { findAssignmentsForCourse, createAssignment, updateAssignment, deleteAssignment };

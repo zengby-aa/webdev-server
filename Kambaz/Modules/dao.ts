@@ -1,27 +1,29 @@
 import { v4 as uuidv4 } from "uuid";
-import type database from "../Database";
+import type { InferSchemaType } from "mongoose";
+import model from "./model";
+import type schema from "./schema";
 
-export default function ModulesDao(db: Pick<typeof database, "modules">) {
+type Module = InferSchemaType<typeof schema>;
+
+export default function ModulesDao() {
   function findModulesForCourse(courseId: string) {
-    const { modules } = db;
-    return modules.filter((module) => module.course === courseId);
+    return model.find({ course: courseId });
   }
 
-  function createModule(module: Omit<(typeof database.modules)[number], "_id">) {
+  function createModule(module: Omit<Module, "_id">) {
     const newModule = { ...module, _id: uuidv4() };
-    db.modules = [...db.modules, newModule];
-    return newModule;
+    return model.create(newModule);
   }
 
   function deleteModule(moduleId: string) {
-    const { modules } = db;
-    db.modules = modules.filter((module) => module._id !== moduleId);
+    return model.deleteOne({ _id: moduleId });
   }
 
-  function updateModule(moduleId: string, updates: Partial<Pick<(typeof database.modules)[number], "name" | "description">>) {
-    const module = db.modules.find((module) => module._id === moduleId);
-    if (!module) return undefined;
-    return Object.assign(module, updates);
+  function updateModule(moduleId: string, updates: Pick<Module, "name" | "description">) {
+    return model.findByIdAndUpdate(moduleId, { $set: updates }, {
+      returnDocument: "after",
+      runValidators: true,
+    });
   }
 
   return { findModulesForCourse, createModule, deleteModule, updateModule };

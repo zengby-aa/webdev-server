@@ -1,37 +1,29 @@
 import { v4 as uuidv4 } from "uuid";
-export default function CoursesDao(db) {
+import model from "./model";
+
+export default function CoursesDao() {
   function findAllCourses() {
-    return db.courses;
+    return model.find();
   }
-  function findCoursesForEnrolledUser(userId) {
-    const { courses, enrollments } = db;
-    return courses.filter((course) =>
-      enrollments.some(
-        (enrollment) =>
-          enrollment.user === userId && enrollment.course === course._id,
-      ),
-    );
+
+  function findCourseById(courseId: string) {
+    return model.findById(courseId);
   }
+
   function createCourse(course) {
     const newCourse = { ...course, _id: uuidv4() };
-    db.courses = [...db.courses, newCourse];
-    return newCourse;
+    return model.create(newCourse);
   }
 
   function deleteCourse(courseId: string) {
-    const { courses, enrollments } = db;
-    db.courses = courses.filter((course) => course._id !== courseId);
-    db.enrollments = enrollments.filter((enrollment) => enrollment.course !== courseId);
+    return model.deleteOne({ _id: courseId });
   }
 
-  function updateCourse(courseId: string, courseUpdates) {
-    const { courses } = db;
-    const index = courses.findIndex((course) => course._id === courseId);
-    if (index === -1) return undefined;
-    const course = { ...courses[index], ...courseUpdates, _id: courseId };
-    courses[index] = course;
-    return course;
+  function updateCourse(courseId: string, { _id, ...courseUpdates }) {
+    return model.updateOne({ _id: courseId }, { $set: courseUpdates }, {
+      runValidators: true,
+    });
   }
 
-  return { findAllCourses, findCoursesForEnrolledUser, createCourse, deleteCourse, updateCourse };
+  return { findAllCourses, findCourseById, createCourse, deleteCourse, updateCourse };
 }
