@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import session from "express-session";
 import express from "express";
 import cors from "cors";
+import PazzaRoutes from "./Kambaz/Pazza/routes";
 import Hello from "./Hello";
 import Lab5 from "./Lab5/index";
 import Lab6Todos from "./Lab6/todos";
@@ -41,6 +42,7 @@ if (production) {
 }
 app.use(session(sessionOptions));
 app.use(express.json());
+app.use("/api/courses/:cid/pazza", PazzaRoutes());
 UserRoutes(app);
 CourseRoutes(app);
 ModuleRoutes(app);
