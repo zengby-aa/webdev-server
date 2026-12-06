@@ -6,7 +6,7 @@ import User from "../Users/model";
 import enrollmentsDao from "../Enrollments/dao";
 
 type Reply = { id: string; parent: string; kind: string; author: string; name: string; instructor: boolean; body: string; date: string; resolved?: boolean };
-type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; folders: string[]; audience: string[]; date: string; readers: string[]; pinned?: boolean; replies: Reply[] };
+type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; folders: string[]; audience: string[]; date: string; readers: string[]; pinned?: boolean; updatedAt?: string; followers?: string[]; replies: Reply[] };
 type Board = { _id: string; version: number; folders: { id: string; name: string }[]; posts: Post[] };
 const defaults = [...Array.from({ length: 10 }, (_, i) => 'hw' + (i + 1)), 'project', 'exam', 'logistics', 'other', 'office_hours'];
 const isInstructor = (role?: string) => role === "FACULTY" || role === "ADMIN" || role === "TA";
@@ -94,7 +94,7 @@ export default function PazzaRoutes() {
             } else {
               const post = board.posts.find((item) => item.id === command.id && visible(item));
               requireThat(post && canEdit(post), 403, "You cannot edit this post.");
-              Object.assign(post, fields);
+              Object.assign(post, fields, { updatedAt: new Date().toISOString() });
             }
           } else {
             const post = board.posts.find((item) => item.id === command.id && visible(item));
@@ -102,6 +102,12 @@ export default function PazzaRoutes() {
             const reply = post.replies.find((item) => item.id === command.replyId);
             if (action === "post:view") {
               if (!post.readers.includes(uid)) post.readers.push(uid);
+            } else if (action === "post:follow") {
+              requireThat(typeof command.following === "boolean", 400, "Choose whether to follow this post.");
+              const followers = new Set(post.followers ?? []);
+              if (command.following) followers.add(uid);
+              else followers.delete(uid);
+              post.followers = [...followers];
             } else if (action === "post:pin") {
               requireThat(instructor, 403, "Only instructors can manage pinned posts.");
               requireThat(typeof command.pinned === "boolean", 400, "Choose whether to pin this post.");
@@ -146,8 +152,8 @@ export default function PazzaRoutes() {
         return res.json({
           user: { id: uid, name, instructor }, course: course.name || course.number,
           folders: board.folders, members,
-          posts: board.posts.filter(visible).map(({ readers, ...post }) => ({
-            ...post, views: readers.length, unread: !readers.includes(uid),
+          posts: board.posts.filter(visible).map(({ readers, followers, ...post }) => ({
+            ...post, views: readers.length, unread: !readers.includes(uid), following: followers?.includes(uid) ?? false,
           })),
         });
       }
